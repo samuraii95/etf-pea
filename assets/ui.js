@@ -34,24 +34,24 @@ export function alpha(hex, a) {
 // En local (localhost), c'est l'inverse : d'abord les fichiers du dossier data/.
 const REMOTE = document.querySelector('meta[name="data-remote"]')?.content || "";
 const LOCAL_FIRST = ["localhost", "127.0.0.1", ""].includes(location.hostname);
-const bust = () => `?v=${Math.floor(Date.now() / 60000)}`;
 let basePromise = null;
 
 async function pickBase() {
   const order = !REMOTE ? ["data/"] : LOCAL_FIRST ? ["data/", REMOTE] : [REMOTE, "data/"];
   for (const base of order) {
     try {
-      const r = await fetch(base + "meta.json" + bust(), { cache: "no-cache" });
+      const r = await fetch(base + "meta.json", { cache: "no-cache" });
       if (r.ok) return base;
     } catch { /* source injoignable : on essaie la suivante */ }
   }
   return "data/";
 }
 
-// url = "data/xxx.json" ; la source est choisie une fois par chargement (resetDataSource pour la rechoisir)
+// url = "data/xxx.json" ; la source est choisie une fois par chargement (resetDataSource pour la rechoisir).
+// "no-cache" : le navigateur demande si le fichier a changé et ne le retélécharge que dans ce cas.
 export async function getJSON(url) {
   const base = await (basePromise ||= pickBase());
-  const read = () => fetch(base + url.replace(/^data\//, "") + bust(), { cache: "no-cache" });
+  const read = () => fetch(base + url.replace(/^data\//, ""), { cache: "no-cache" });
   let r = await read().catch(() => null);
   if (!r || r.status === 429 || r.status >= 500) { // coupure passagère (réseau du téléphone...) : on redemande une fois
     await new Promise(ok => setTimeout(ok, 1000));

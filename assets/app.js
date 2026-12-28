@@ -50,23 +50,15 @@ function durationText(ms) {
 }
 
 // ------------------------------------------------------------------ données
+// Un seul fichier contient tout, donc tout vient du même passage du robot. Renvoie faux s'il n'y a rien de nouveau.
 async function loadData() {
-  const [etfs, meta, intraday, composition] = await Promise.all([
-    getJSON("data/etfs.json"),
-    getJSON("data/meta.json").catch(() => ({})),
-    getJSON("data/intraday.json").catch(() => ({})),
-    getJSON("data/composition.json").catch(() => state.composition),
-  ]);
-  const series = {};
-  await Promise.all(etfs.map(async e => {
-    const hist = await getJSON(`data/history/${e.id}.json`).catch(() => null);
-    // téléchargement raté : on garde les cours déjà affichés plutôt que de faire disparaître l'ETF
-    series[e.id] = hist?.dates?.length > 1 ? S.makeSeries(hist) : state.series[e.id];
-  }));
-  state.series = series;
-  state.etfs = etfs.filter(e => series[e.id]);
-  state.missing = etfs.filter(e => !series[e.id]);
-  if (!state.etfs.length) throw new Error("aucun cours disponible");
+  const { etfs, meta, intraday, composition, history } = await getJSON("data/site.json");
+  if (meta.updated <= state.meta.updated) return false; // déjà affiché, ou copie plus ancienne sortie d'un cache
+  const quoted = etfs.filter(e => history[e.id]?.dates.length > 1);
+  if (!quoted.length) throw new Error("aucun cours disponible");
+  state.etfs = quoted;
+  state.missing = etfs.filter(e => !quoted.includes(e));
+  state.series = Object.fromEntries(quoted.map(e => [e.id, S.makeSeries(history[e.id])]));
   state.byId = Object.fromEntries(state.etfs.map(e => [e.id, e]));
   state.composition = composition;
   state.meta = meta;
@@ -74,6 +66,7 @@ async function loadData() {
   if (!state.byId[state.selected]) state.selected = state.etfs[0].id;
   state.cmp.selected = state.cmp.selected.map(id => (state.byId[id] ? id : null)).slice(0, MAX_COLORED);
   buildUnion();
+  return true;
 }
 
 // Calendrier commun à tous les ETF (pour la comparaison)
@@ -903,12 +896,9 @@ async function refresh() {
   lastRefresh = Date.now();
   resetDataSource();
   if (state.tab === "thermo") refreshThermo();
-  const before = state.meta?.updated;
+  const sheets = state.composition?.updated;
   try {
-    const meta = await getJSON("data/meta.json");
-    if (meta.updated === before && !state.missing.length) return;
-    const sheets = state.composition?.updated;
-    await loadData();
+    if (!await loadData()) return;
     renderStatus();
     if (state.tab === "suivi") {
       renderList(); renderHead();
