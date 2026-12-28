@@ -426,3 +426,48 @@ footer p { margin: 4px 0; }
   .dca-card .small-chart { height: 240px; }
   .score-delta { width: 100%; }
 }
+
+/* ------------------------------------------------------------------ fiche d'un ETF */
+.view:not([hidden]) { display: grid; gap: 16px; min-width: 0; }
+.view-seg { justify-self: start; scroll-margin-top: 70px; }
+.view-seg button { padding: 7px 16px; }
+#brief { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+#brief h2 { margin: 0; }
+#brief p { margin: 0; }
+.fiche-top p { margin: 0 0 12px; max-width: 78ch; }
+.fiche-top > p:last-child { margin: 12px 0 0; }
+.fiche-about { color: var(--ink-2); }
+#view-fiche .card > p { margin: 0 0 10px; }
+#view-fiche .card > p.small:last-child { margin: 12px 0 0; }
+
+/* barres horizontales : la piste entière vaut 100 % */
+.bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.bars li:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; }
+.bars .bn { font-weight: 600; font-size: 0.9rem; }
+.bars .bn small { font-weight: 400; color: var(--muted); font-size: 0.78rem; }
+.bars b { font-variant-numeric: tabular-nums; font-weight: 650; font-size: 0.92rem; }
+.bars .bt { grid-column: 1 / -1; height: 8px; border-radius: 0 4px 4px 0; background: var(--surface-2); }
+.bars .bt i { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--s1); }
+.bars .rest .bt i { background: var(--muted); }
+.bars .be { grid-column: 1 / -1; color: var(--ink-2); font-size: 0.78rem; }
+.bars + button { margin-top: 14px; }
+.bars.links li { cursor: pointer; }
+.bars.links li:hover .bn { color: var(--accent); }
+.rank.lines li { cursor: default; }
+.rank.lines li:hover .rn { color: inherit; }
+.rank.lines .rs { white-space: normal; }
+table.kv a { color: var(--accent); }
+.etf-missing { padding: 10px; font-size: 0.8rem; color: var(--muted); }
+.view-seg .short, #list-toggle { display: none; }
+@media (max-width: 980px) {
+  #list-toggle { display: inline-block; white-space: nowrap; }
+  .etf-list-panel.open .etf-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); overflow: visible; }
+}
+@media (max-width: 640px) {
+  .view-seg { display: flex; width: 100%; }
+  .view-seg button { flex: 1; padding: 7px 6px; }
+  .view-seg .long { display: none; }
+  .view-seg .short { display: inline; }
+  .list-tools { gap: 6px; padding: 8px; }
+  .list-tools .switch { font-size: 0.82rem; }
+}

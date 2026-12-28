@@ -12,7 +12,6 @@ PAUSE_HORS_SEANCE=${PAUSE_HORS_SEANCE:-3600}
 PUB="${RUNNER_TEMP:-/tmp}/publication"
 DEPOT=${DEPOT:-"https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"}
 debut=$(date +%s)
-dernier_jour=""
 
 en_seance() {
   local jour heure
@@ -35,7 +34,7 @@ charger_donnees() {   # reprend les dernières données publiées (historiques, 
   if git fetch -q --depth=1 origin data 2>/dev/null; then
     mkdir -p data
     git archive FETCH_HEAD | tar -x -C data
-    git checkout -q -- data/etfs.json data/fomc.json   # la configuration vient toujours de main
+    git checkout -q -- data/etfs.json data/fomc.json data/composition_base.json   # la configuration vient toujours de main
     echo "Données précédentes reprises depuis la branche data"
   else
     echo "Pas encore de branche data : téléchargement complet"
@@ -45,7 +44,7 @@ charger_donnees() {   # reprend les dernières données publiées (historiques, 
 mettre_a_jour_le_code() {   # scripts et liste des ETF à jour sans attendre le prochain relais
   if git fetch -q --depth=1 origin main; then
     # (pas ce script lui-même : on ne remplace pas un script en cours d'exécution)
-    git checkout -q -f FETCH_HEAD -- 'scripts/*.py' data/etfs.json data/fomc.json || true
+    git checkout -q -f FETCH_HEAD -- 'scripts/*.py' data/etfs.json data/fomc.json data/composition_base.json || true
   fi
 }
 
@@ -58,15 +57,13 @@ publier() {
   git -C "$PUB" push -q -f "$DEPOT" data && echo "Données publiées"
 }
 
-entretien() {   # au démarrage puis à chaque changement de jour : copie de secours du site à jour, cron de secours gardé actif
-  local jour
+entretien() {   # une fois par jour : copie de secours du site à jour, cron de secours gardé actif
+  local jour fait=data/entretien.txt   # publié avec les données, pour que le relais suivant sache que c'est fait
   jour=$(TZ=Europe/Paris date +%F)
-  [ "$jour" = "$dernier_jour" ] && return
-  if [ -n "$dernier_jour" ] || [ "${GITHUB_EVENT_NAME:-}" != "push" ]; then
-    gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main || true
-  fi
+  [ "$jour" = "$(cat "$fait" 2>/dev/null)" ] && return
+  gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main || true
   gh workflow enable "$WORKFLOW" --repo "$GITHUB_REPOSITORY" || true
-  dernier_jour=$jour
+  echo "$jour" > "$fait"
 }
 
 attendre() {   # $1 = secondes ; hors séance, on se réveille dès l'ouverture
@@ -87,6 +84,7 @@ while true; do
 
   mettre_a_jour_le_code
   python scripts/update_data.py   || echo "::warning::Cours des ETF : échec de ce passage"
+  python scripts/update_composition.py || echo "::warning::Fiches des ETF : échec de ce passage"
   python scripts/update_market.py || echo "::warning::Market Thermometer : échec de ce passage"
   python scripts/update_news.py   || echo "::warning::Actualités : échec de ce passage"
   publier || echo "::warning::Publication impossible à ce passage"

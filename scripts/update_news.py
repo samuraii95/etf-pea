@@ -50,7 +50,7 @@ FEEDS = [
 # Mots-clés (anglais, minuscules). Servent au filtre de pertinence et à la catégorie sans IA.
 KEYWORDS = {
     "earnings": ["earnings", "quarterly results", "revenue", "profit", "guidance", "eps", "beats estimates",
-                 "misses estimates", "quarter", "q1 ", "q2 ", "q3 ", "q4 ", "outlook"],
+                 "misses estimates", "quarter", "q1 ", "q2 ", "q3 ", "q4 "],
     "tech": ["nvidia", "apple", "microsoft", "alphabet", "google", "amazon", "meta ", "tesla", "broadcom", "amd",
              "intel", "qualcomm", "tsmc", "semiconductor", "chip", "micron", "ai ", "artificial intelligence",
              "data center", "openai", "software", "big tech", "magnificent seven", "sk hynix", "asml"],
@@ -60,15 +60,17 @@ KEYWORDS = {
                   "economy", "economic", "labor market", "wages", "consumer confidence"],
     "geopolitics": ["war", "china", "russia", "ukraine", "iran", "israel", "taiwan", "sanction", "tariff",
                     "trade war", "opec", "geopolitic", "conflict", "missile", "election", "midterm", "congress",
-                    "white house", "trump", "middle east", "strait"],
+                    "white house", "trump", "middle east", "strait", "cuba", "venezuela", "export controls"],
     "markets": ["stocks", "stock market", "s&p 500", "nasdaq", "dow jones", "wall street", "sell-off", "selloff",
-                "vix", "fear gauge", "oil prices", "brent", "crude", "treasuries"],
+                "vix", "fear gauge", "oil prices", "brent", "crude", "natural gas", "natural-gas", "treasuries"],
 }
 CATEGORY_ORDER = ["earnings", "fed_macro", "tech", "geopolitics", "markets"]
 KEYWORD_RE = {c: re.compile(r"\b(" + "|".join(re.escape(k.strip()) for k in ks) + r")\b", re.I) for c, ks in KEYWORDS.items()}
 # Titres écartés d'office : bruit fréquent sans lien avec les indices américains
 EXCLUDE_RE = re.compile(r"stocks (higher|lower|flat) at close of trade|oversold|overbought|good bets|mortgage|credit card|"
-                        r"retire|social security|savings account|how to |best .* to buy|horoscope|recipe", re.I)
+                        r"retire|social security|savings account|how to |best .* to buy|horoscope|recipe|travel insurance|^op-ed", re.I)
+# un titre qui commence ainsi parle d'abord du marché, quelle que soit la cause citée ensuite
+MARKET_RE = re.compile(r"(u\.s\. )?(stocks?|wall street|the dow|dow|s&p 500|nasdaq)\b", re.I)
 
 
 # ================================================================ lecture des flux
@@ -111,7 +113,7 @@ def read_feed(feed):
     for it in root.iter("item"):
         title, link = clean(it.findtext("title")), (it.findtext("link") or "").strip()
         published = parse_date(it.findtext("pubDate"), feed.get("naive_tz"))
-        if not title or not link or not published or EXCLUDE_RE.search(title):
+        if not title or not link.startswith("http") or not published or EXCLUDE_RE.search(title):
             continue
         if feed.get("title_must") and not any(k in title.lower() for k in feed["title_must"]):
             continue
@@ -133,8 +135,13 @@ def official_text(url):
     return " ".join(paras)[:1500]
 
 
-def keyword_categories(text):
-    return [c for c in CATEGORY_ORDER if KEYWORD_RE[c].search(text)]
+def keyword_categories(title, excerpt):
+    """Catégories trouvées dans le titre, et à défaut dans l'extrait, où un mot isolé trompe plus souvent."""
+    if MARKET_RE.match(title):
+        return ["markets"]
+    # « blue-chip » désigne une grande valeur, pas une puce électronique
+    found = lambda text: [c for c in CATEGORY_ORDER if KEYWORD_RE[c].search(re.sub(r"blue[- ]chip", "", text, flags=re.I))]
+    return found(title) or found(excerpt)
 
 
 def words(title):
@@ -253,7 +260,7 @@ def main():
         age_h = (NOW - dt.datetime.fromisoformat(it["published"])).total_seconds() / 3600
         if age_h > (MAX_AGE_OFFICIAL_H if it["official"] else MAX_AGE_H) or age_h < -1:
             continue
-        cats = [it["feed_category"]] if it["feed_category"] else keyword_categories(it["title"] + " " + it["excerpt"])
+        cats = [it["feed_category"]] if it["feed_category"] else keyword_categories(it["title"], it["excerpt"])
         if not cats:
             continue
         it["keyword_category"] = cats[0]

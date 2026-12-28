@@ -51,7 +51,12 @@ async function pickBase() {
 // url = "data/xxx.json" ; la source est choisie une fois par chargement (resetDataSource pour la rechoisir)
 export async function getJSON(url) {
   const base = await (basePromise ||= pickBase());
-  const r = await fetch(base + url.replace(/^data\//, "") + bust(), { cache: "no-cache" });
+  const read = () => fetch(base + url.replace(/^data\//, "") + bust(), { cache: "no-cache" });
+  let r = await read().catch(() => null);
+  if (!r || r.status === 429 || r.status >= 500) { // coupure passagère (réseau du téléphone...) : on redemande une fois
+    await new Promise(ok => setTimeout(ok, 1000));
+    r = await read();
+  }
   if (!r.ok) throw new Error(`${url} : ${r.status}`);
   return r.json();
 }
@@ -65,6 +70,10 @@ export function ago(date) {
   if (min < 60) return `il y a ${min}${NBSP}min`;
   if (min < 48 * 60) return `il y a ${Math.round(min / 60)}${NBSP}h`;
   return `il y a ${Math.round(min / 1440)}${NBSP}j`;
+}
+
+export function tile(label, value, detail = "", klass = "") {
+  return `<div class="tile"><div class="lbl">${label}</div><div class="val ${klass}">${value}</div>${detail ? `<div class="det">${detail}</div>` : ""}</div>`;
 }
 
 export function tooltipBase() {

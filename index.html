@@ -48,6 +48,7 @@
             <option value="name">Tri : nom</option>
             <option value="config">Tri : ma liste</option>
           </select>
+          <button type="button" id="list-toggle" class="ghost-btn small" aria-expanded="false">Tout voir</button>
         </div>
         <ul id="etf-list" class="etf-list"></ul>
       </aside>
@@ -69,6 +70,14 @@
           <p id="d-quote-time" class="muted small"></p>
         </div>
 
+        <div class="seg view-seg" id="view-buttons" role="group" aria-label="Affichage">
+          <button data-view="cours" aria-pressed="true">Cours et stats</button>
+          <button data-view="fiche" aria-pressed="false"><span class="long">Fiche : dans quoi j'investis</span><span class="short">Fiche de l'ETF</span></button>
+        </div>
+
+        <div id="view-fiche" class="view" hidden></div>
+
+        <div id="view-cours" class="view">
         <div class="card chart-card">
           <div class="chart-toolbar">
             <div class="seg" id="range-buttons" role="group" aria-label="Période"></div>
@@ -117,10 +126,8 @@
             <div id="year-chart" class="chart small-chart"></div>
             <p class="muted small" id="year-note"></p>
           </div>
-          <div class="card">
-            <h2>Fiche du fonds</h2>
-            <table class="kv" id="fund-sheet"></table>
-          </div>
+          <div class="card" id="brief"></div>
+        </div>
         </div>
       </div>
     </section>
@@ -188,9 +195,10 @@
   </main>
 
   <footer>
-    <p><b>Sources :</b> Boursorama (cours Euronext Paris) et Yahoo Finance (cotations Xetra, secours). Cours de clôture quotidiens, données intraday différées, mises à jour automatiquement toutes les 15 min en séance (9 h – 22 h 20, heure de Paris).</p>
-    <p><b>Market Thermometer :</b> NY Fed, U.S. Treasury, CBOE, contrats à terme Fed Funds (CBOT) et Brent (ICE), indices via Yahoo Finance (cours différés). Actualités : flux RSS publics de la Fed, du BEA, de CNBC, MarketWatch et Investing.com.</p>
-    <p>L'éligibilité PEA indiquée a été vérifiée en novembre 2026 (justETF, Boursorama) ; elle peut évoluer, vérifie-la auprès de ton courtier. Les performances passées ne préjugent pas des performances futures. Les classements ne sont pas un conseil en investissement.</p>
+    <p><b>Cours :</b> chaque clôture est demandée à Boursorama et à Yahoo Finance, puis comparée. Données intraday différées, mises à jour automatiquement toutes les 15 min en séance (9 h – 22 h 20, heure de Paris).</p>
+    <p><b>Fiches :</b> composition publiée par Amundi, iShares (BlackRock), BNP Paribas AM et Xtrackers, relue une fois par jour.</p>
+    <p><b>Market Thermometer :</b> NY Fed, U.S. Treasury, CBOE (clôtures du VIX), contrats à terme Fed Funds (CBOT) et Brent (ICE), indices via Yahoo Finance (cours différés). Actualités : flux RSS publics de la Fed, du BEA, de CNBC, MarketWatch et Investing.com.</p>
+    <p>L'éligibilité PEA a été vérifiée en décembre 2026 sur les sites des émetteurs et sur justETF ; elle peut évoluer, vérifie-la auprès de ton courtier. Les performances passées ne préjugent pas des performances futures. Les classements ne sont pas un conseil en investissement.</p>
     <p id="data-status" class="muted small"></p>
   </footer>
 </body>

@@ -37,6 +37,13 @@ jobs:
             echo "Pas encore de branche data"
           fi
 
+      # chaque version du site a ses propres adresses de fichiers : le navigateur ne mélange pas anciens et nouveaux
+      - name: Numéroter les fichiers du site
+        run: |
+          v=${GITHUB_SHA::8}
+          sed -i -E "s#(from \"\./[a-z]+\.js)\"#\1?v=$v\"#" assets/*.js
+          sed -i -E "s#(assets/(app\.js|style\.css))\"#\1?v=$v\"#" index.html
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v4

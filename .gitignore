@@ -6,6 +6,8 @@ Thumbs.db
 # Données générées par le robot : publiées sur la branche « data », pas dans main
 data/history/
 data/intraday.json
+data/composition.json
+data/entretien.txt
 data/meta.json
 data/market.json
 data/market_history.json

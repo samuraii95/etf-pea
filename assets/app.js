@@ -1,6 +1,7 @@
 import * as S from "./stats.js";
 import { $, nf, NBSP, euro, pct, cls, arrow, esc, dfDay, dfDayShort, dfMonth, dfYear, dfTime, dfDayTime, dfFull,
-  dfWeekday, fmtDay, parisDay, css, alpha, getJSON, resetDataSource, ago, tooltipBase } from "./ui.js";
+  dfWeekday, fmtDay, parisDay, css, alpha, getJSON, resetDataSource, ago, tile, tooltipBase } from "./ui.js";
+import { renderFiche, bindFiche, summary } from "./fiche.js";
 import { renderThermo, refreshThermo } from "./thermo.js";
 
 // ------------------------------------------------------------------ réglages
@@ -15,8 +16,9 @@ const DCA_RANGES = ["1A", "3A", "5A", "10A", "MAX"];
 const TOUCH = matchMedia("(pointer: coarse)").matches;
 
 const state = {
-  etfs: [], byId: {}, series: {}, intraday: {}, meta: {}, union: null,
+  etfs: [], missing: [], byId: {}, series: {}, intraday: {}, meta: {}, composition: {}, union: null,
   tab: "suivi",
+  view: "cours", // dans l'onglet Suivi : "cours" ou "fiche"
   selected: localStorage.getItem("etf") || "WPEA",
   range: localStorage.getItem("range") || "1A",
   log: false,
@@ -49,16 +51,24 @@ function durationText(ms) {
 
 // ------------------------------------------------------------------ données
 async function loadData() {
-  const [etfs, meta, intraday] = await Promise.all([
+  const [etfs, meta, intraday, composition] = await Promise.all([
     getJSON("data/etfs.json"),
     getJSON("data/meta.json").catch(() => ({})),
     getJSON("data/intraday.json").catch(() => ({})),
+    getJSON("data/composition.json").catch(() => state.composition),
   ]);
-  const hists = await Promise.all(etfs.map(e => getJSON(`data/history/${e.id}.json`).catch(() => null)));
-  state.etfs = etfs.filter((e, i) => hists[i] && hists[i].dates.length > 1);
+  const series = {};
+  await Promise.all(etfs.map(async e => {
+    const hist = await getJSON(`data/history/${e.id}.json`).catch(() => null);
+    // téléchargement raté : on garde les cours déjà affichés plutôt que de faire disparaître l'ETF
+    series[e.id] = hist?.dates?.length > 1 ? S.makeSeries(hist) : state.series[e.id];
+  }));
+  state.series = series;
+  state.etfs = etfs.filter(e => series[e.id]);
+  state.missing = etfs.filter(e => !series[e.id]);
+  if (!state.etfs.length) throw new Error("aucun cours disponible");
   state.byId = Object.fromEntries(state.etfs.map(e => [e.id, e]));
-  state.series = {};
-  etfs.forEach((e, i) => { if (hists[i]) state.series[e.id] = S.makeSeries(hists[i]); });
+  state.composition = composition;
   state.meta = meta;
   state.intraday = intraday || {};
   if (!state.byId[state.selected]) state.selected = state.etfs[0].id;
@@ -112,38 +122,53 @@ function toggleTheme() {
 }
 
 function rerenderCharts() {
-  if (state.tab === "suivi") { renderMainChart(true); renderYears(); renderDca(); }
+  if (state.tab === "suivi") { if (state.view === "cours") { renderMainChart(true); renderYears(); renderDca(); } }
   else if (state.tab === "comparer") { renderCmpChart(true); renderTop(); }
   else renderThermo();
 }
 
-// Adresse de la page : #suivi/WPEA, #comparer ou #thermo (un lien ouvre directement le bon ETF)
-function readHash() {
-  const [tab, id] = location.hash.slice(1).split("/");
-  return { tab: ["comparer", "thermo"].includes(tab) ? tab : "suivi", id };
-}
-
+// Adresse de la page : #suivi/WPEA, #fiche/WPEA, #comparer ou #thermo (un lien ouvre directement le bon ETF)
 function syncHash() {
-  const hash = state.tab === "suivi" ? `#suivi/${state.selected}` : "#" + state.tab;
+  const hash = state.tab === "suivi" ? `#${state.view === "fiche" ? "fiche" : "suivi"}/${state.selected}` : "#" + state.tab;
   if (location.hash !== hash) history.replaceState(null, "", hash);
 }
 
 function tabFromHash() {
-  const { tab, id } = readHash();
-  if (tab === "suivi" && state.byId[id]) state.selected = id;
-  return tab;
+  const [tab, id] = location.hash.slice(1).split("/");
+  if (["comparer", "thermo"].includes(tab)) return tab;
+  if (state.byId[id]) state.selected = id;
+  state.view = tab === "fiche" ? "fiche" : "cours";
+  return "suivi";
 }
 
 // ------------------------------------------------------------------ onglet Suivi
 function renderSuivi() {
   renderList();
   renderHead();
+  renderDetail(false);
+}
+
+function renderDetail(keepWindow) {
+  const fiche = state.view === "fiche";
+  document.querySelectorAll("#view-buttons button").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === state.view));
+  $("#view-fiche").hidden = !fiche;
+  $("#view-cours").hidden = fiche;
+  const e = state.byId[state.selected], sheet = state.composition?.etfs?.[e.id];
+  if (fiche) return renderFiche(e, sheet, state.byId, fundRows(e, sheet));
   renderRangeButtons();
-  renderMainChart(false);
+  renderMainChart(keepWindow);
   renderStats();
   renderDca();
   renderYears();
-  renderFund();
+  $("#brief").innerHTML = `<h2>Dans quoi j'investis ?</h2>${e.about ? `<p>${esc(e.about)}</p>` : ""}
+    ${sheet ? `<p>${summary(sheet)}</p>` : ""}
+    <button type="button" class="ghost-btn" data-view="fiche">Voir la fiche : pays, secteurs, plus grosses lignes…</button>`;
+}
+
+function showView(name) {
+  state.view = name;
+  syncHash();
+  renderDetail(false);
 }
 
 function renderList() {
@@ -162,16 +187,25 @@ function renderList() {
       <div class="nm">${esc(e.name)}</div><div class="px">${euro(s.c.at(-1))}</div>
       <div class="sub"><b>${esc(e.id)}</b>${peaBadge(e)}<span>${esc(e.issuer)}</span></div>
       <div class="ch ${cls(d)}">${arrow(d)}${pct(d)}</div></li>`;
-  }).join("");
+  }).join("") + state.missing.filter(e => !state.peaOnly || e.pea).map(e =>
+    `<li class="etf-missing"><b>${esc(e.id)}</b> ${esc(e.name)} : cours indisponibles pour l'instant.</li>`).join("");
   if (!items.some(x => x.e.id === state.selected) && items.length) selectEtf(items[0].e.id);
   const cur = ul.querySelector('[aria-current="true"]');
   if (cur && TOUCH) cur.scrollIntoView({ block: "nearest", inline: "center" });
 }
 
+// Sur téléphone, la liste est une bande à faire défiler : ce bouton la déplie en entier
+function toggleList(open) {
+  $(".etf-list-panel").classList.toggle("open", open);
+  $("#list-toggle").setAttribute("aria-expanded", open);
+  $("#list-toggle").textContent = open ? "Réduire" : "Tout voir";
+}
+
 function selectEtf(id) {
+  toggleList(false);
   state.selected = id;
   localStorage.setItem("etf", id);
-  if (state.tab !== "suivi") return showTab("suivi");
+  if (state.tab !== "suivi") { state.view = "cours"; return showTab("suivi"); }
   syncHash();
   renderSuivi();
 }
@@ -373,10 +407,6 @@ function updateWindow(a, b) {
   }
 }
 
-function tile(label, value, detail = "", klass = "") {
-  return `<div class="tile"><div class="lbl">${label}</div><div class="val ${klass}">${value}</div>${detail ? `<div class="det">${detail}</div>` : ""}</div>`;
-}
-
 function renderStats() {
   const e = state.byId[state.selected], s = state.series[e.id];
   const n = s.c.length, last = s.c[n - 1];
@@ -534,25 +564,35 @@ function renderYears() {
   $("#year-note").textContent = ys.some(y => y.partial) ? "* première année incomplète (le fonds a démarré en cours d'année). Barres atténuées : années incomplètes." : "Barre atténuée : année en cours.";
 }
 
-function renderFund() {
-  const e = state.byId[state.selected], s = state.series[e.id], m = state.meta?.etfs?.[e.id] || {};
+// Carte d'identité du fonds, affichée au bas de la fiche. sheet = composition (peut manquer)
+function fundRows(e, sheet) {
+  const s = state.series[e.id], m = state.meta?.etfs?.[e.id] || {}, facts = sheet?.facts || {};
   const created = Date.parse(e.inception + "T00:00:00Z");
   const gap = s.t[0] - created > 20 * S.DAY;
-  const rows = [
+  const link = (url, text) => `<a href="${esc(url)}" target="_blank" rel="noopener">${text}</a>`;
+  // Amundi et BNP publient l'éligibilité dans leurs données : le robot la compare chaque jour à la nôtre
+  const issuerSays = facts.pea != null && facts.pea !== e.pea
+    ? ` <b>⚠ ${esc(e.issuer)} indique ${facts.pea ? "oui" : "non"}, vérifie avant d'acheter</b>`
+    : facts.pea != null ? ` <span class="muted">(confirmé par ${esc(e.issuer)})</span>`
+      : e.peaChecked ? ` <span class="muted">(page officielle, vérifié le ${fmtDay(Date.parse(e.peaChecked))})</span>` : "";
+  return [
     ["Nom complet", esc(e.fullName)],
     ["ISIN", esc(e.isin)],
     ["Émetteur", esc(e.issuer)],
     ["Indice suivi", esc(e.index)],
     ["Exposition", esc(e.zone)],
-    ["Éligible PEA", e.pea ? `<span class="up">Oui</span>` : `<span class="down">Non</span>`],
+    ["Éligible PEA", (e.pea ? `<span class="up">Oui</span>` : `<span class="down">Non</span>`) + issuerSays],
     ["Réplication", esc(e.replication)],
-    ["Frais courants (TER)", nf(2).format(e.ter) + NBSP + "% / an"],
+    ["Frais courants (TER)", nf(2).format(facts.ter ?? e.ter) + NBSP + "% / an"],
     ["Création du fonds", fmtDay(created)],
     ["Historique affiché depuis", fmtDay(s.t[0]) + (gap ? ` <span class="muted">(premiers cours disponibles)</span>` : "")],
     ["Place de cotation", esc(e.exchange)],
-    ["Source des cours", m.source === "yahoo" ? "Yahoo Finance" : "Boursorama"],
+    ["Source des cours", m.compared
+      ? `Boursorama et Yahoo Finance <span class="muted">(${nf(0).format(m.confirmed)} clôtures identiques sur ${nf(0).format(m.compared)} comparées${m.gap ? ` ; écart habituel des autres : ${nf(2).format(m.gap * 100)}${NBSP}%` : ""})</span>`
+      : m.source === "yahoo" ? "Yahoo Finance" : "Boursorama"],
+    ["En savoir plus", [e.page && link(e.page, `Page officielle ${esc(e.issuer)}`),
+      link(`https://www.justetf.com/fr/etf-profile.html?isin=${encodeURIComponent(e.isin)}`, "justETF")].filter(Boolean).join("<br>")],
   ];
-  $("#fund-sheet").innerHTML = rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join("");
 }
 
 // ------------------------------------------------------------------ onglet Comparer
@@ -761,10 +801,19 @@ function bindEvents() {
 
   $("#etf-list").addEventListener("click", ev => { const li = ev.target.closest(".etf-item"); if (li) selectEtf(li.dataset.id); });
   $("#etf-list").addEventListener("keydown", ev => { if (ev.key === "Enter") { const li = ev.target.closest(".etf-item"); if (li) selectEtf(li.dataset.id); } });
+  $("#list-toggle").addEventListener("click", () => toggleList(!$(".etf-list-panel").classList.contains("open")));
   $("#pea-only").checked = state.peaOnly;
   $("#pea-only").addEventListener("change", ev => { state.peaOnly = ev.target.checked; localStorage.setItem("peaOnly", state.peaOnly ? "1" : "0"); renderList(); });
   $("#sort-select").value = state.sort;
   $("#sort-select").addEventListener("change", ev => { state.sort = ev.target.value; localStorage.setItem("sort", state.sort); renderList(); });
+
+  $("#view-buttons").addEventListener("click", ev => { const b = ev.target.closest("button[data-view]"); if (b) showView(b.dataset.view); });
+  $("#brief").addEventListener("click", ev => {
+    if (!ev.target.closest("button[data-view]")) return;
+    showView("fiche");
+    $("#view-buttons").scrollIntoView({ block: "start" });
+  });
+  bindFiche(id => { selectEtf(id); window.scrollTo({ top: 0 }); });
 
   $("#range-buttons").addEventListener("click", ev => {
     const b = ev.target.closest("button[data-range]");
@@ -857,11 +906,14 @@ async function refresh() {
   const before = state.meta?.updated;
   try {
     const meta = await getJSON("data/meta.json");
-    if (meta.updated === before) return;
+    if (meta.updated === before && !state.missing.length) return;
+    const sheets = state.composition?.updated;
     await loadData();
     renderStatus();
     if (state.tab === "suivi") {
-      renderList(); renderHead(); renderRangeButtons(); renderMainChart(true); renderStats(); renderDca(); renderYears(); renderFund();
+      renderList(); renderHead();
+      // la fiche ne change qu'une fois par jour : on ne la redessine pas pour rien sous les yeux du lecteur
+      if (state.view === "cours" || state.composition?.updated !== sheets) renderDetail(true);
     } else if (state.tab === "comparer") {
       renderChips(); renderCmpChart(true); renderTop(); renderTable();
     }

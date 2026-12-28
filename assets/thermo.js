@@ -11,7 +11,7 @@ const BANDS = [
   { max: 80, label: "Favorable", st: "good", icon: "▲" },
   { max: 100, label: "Très favorable", st: "good", icon: "▲▲" },
 ];
-const NEWS_FILTERS = { all: "Toutes", fed_macro: "FED / Macro", tech: "Technologie", earnings: "Résultats", geopolitics: "Géopolitique" };
+const NEWS_FILTERS = { all: "Toutes", markets: "Marchés", fed_macro: "FED / Macro", tech: "Technologie", earnings: "Résultats", geopolitics: "Géopolitique" };
 const CAT_LABEL = { fed_macro: "FED / Macro", tech: "Technologie", earnings: "Résultats", geopolitics: "Géopolitique", markets: "Marchés" };
 const IMPACT = {
   positif: { label: "Impact positif", icon: "▲", st: "good" },
@@ -151,7 +151,7 @@ function renderHeader() {
   $("#th-updated").textContent = parts.length ? `Dernière actualisation (heure de Paris) · ${parts.join(" · ")}` : "";
   const errs = Object.keys(market?.errors || {});
   const labels = { fed: "taux de la Fed (NY Fed)", futures: "contrats Fed Funds", fedwatch: "probabilités de la Fed", us10y: "taux à 10 ans (Trésor)",
-    us10y_yahoo: "taux à 10 ans (secours)", vix: "VIX (CBOE)", vix_yahoo: "VIX (secours)", brent: "Brent", NDX: "Nasdaq 100", SPX: "S&P 500" };
+    us10y_yahoo: "taux à 10 ans (secours)", vix: "VIX", brent: "Brent", NDX: "Nasdaq 100", SPX: "S&P 500" };
   const ageH = market?.updated ? (Date.now() - Date.parse(market.updated)) / 3600e3 : 0;
   const msgs = [];
   if (errs.length) msgs.push(`Source momentanément indisponible : ${errs.map(e => labels[e] || e).join(", ")}. Les autres données restent à jour, celles qui manquent ne sont pas remplacées par des valeurs estimées.`);
@@ -300,7 +300,7 @@ function renderIndicators() {
     </div>` : `<p class="muted small">Probabilités de la prochaine réunion indisponibles.</p>`}
     <div class="mini-chart" id="ch-fed"></div>
     ${factorList(pf("fed"))}
-    <p class="src">Sources : NY Fed (taux effectif), U.S. Treasury (10 ans), contrats à terme Fed Funds du CBOT (Yahoo Finance). Probabilités calculées avec la méthode publiée par CME FedWatch, ce ne sont pas les chiffres officiels du CME.</p>
+    <p class="src">Sources : NY Fed (taux effectif), ${esc(t10?.source || "U.S. Treasury")} (10 ans), contrats à terme Fed Funds du CBOT (Yahoo Finance). Probabilités calculées avec la méthode publiée par CME FedWatch, ce ne sont pas les chiffres officiels du CME.</p>
   </div>`;
 
   // --- VIX
@@ -315,7 +315,7 @@ function renderIndicators() {
     <div class="mini-chart" id="ch-vix"></div>
     ${factorList(pf("vix"))}
     <p class="note">Une volatilité élevée signale des mouvements plus amples et un risque accru, pas une baisse certaine : les pics du VIX coïncident souvent avec des points bas de marché.</p>
-    <p class="src">Source : CBOE (cours différé${vix?.quote_time ? `, dernière cotation ${esc(vix.quote_time.replace("T", " "))} heure de New York` : ""}).</p>
+    <p class="src">Source : ${esc(vix?.source || "CBOE")}${vix ? `, donnée du ${dateOf(vix.asof)}` : ""}.</p>
   </div>`;
 
   // --- Brent

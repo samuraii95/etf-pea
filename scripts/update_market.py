@@ -7,7 +7,7 @@ Sources (gratuites, sans clé) :
 - Probabilités de la prochaine réunion -> calculées à partir des contrats à terme Fed Funds
   (CBOT, cours Yahoo Finance) avec la méthode publiée par CME FedWatch
 - Taux à 10 ans -> U.S. Department of the Treasury (taux officiels quotidiens)
-- VIX -> CBOE (cours différé + historique officiel)
+- VIX -> CBOE (clôtures officielles) et Yahoo Finance (séance en cours)
 - Brent, Nasdaq 100, S&P 500 -> Yahoo Finance (cours différés)
 
 Méthode du score : voir la fonction score_* de chaque pilier et le README.
@@ -139,7 +139,13 @@ def fetch_treasury_10y():
     for year in (TODAY.year - 1, TODAY.year):
         url = ("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"
                f"daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve&field_tdr_date_value={year}&page&_format=csv")
-        for row in csv.DictReader(io.StringIO(get(url).text)):
+        try:
+            text = get(url).text
+        except requests.HTTPError:
+            if year == TODAY.year and TODAY.month == 1 and series:
+                continue  # début janvier : l'année n'a encore aucune donnée, le site répond 404
+            raise
+        for row in csv.DictReader(io.StringIO(text)):
             if row.get("10 Yr"):
                 series.append((dt.datetime.strptime(row["Date"], "%m/%d/%Y").date(), float(row["10 Yr"])))
     series.sort()
@@ -197,18 +203,30 @@ def fetch_brent():
     return yahoo_daily("BZ=F", "1y"), "BZ=F"
 
 
-def fetch_vix():
-    hist = []
+def fetch_vix_cboe():
     text = get("https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv").text
-    for row in csv.DictReader(io.StringIO(text)):
-        hist.append((dt.datetime.strptime(row["DATE"], "%m/%d/%Y").date(), float(row["CLOSE"])))
-    hist.sort()
-    hist = [p for p in hist if p[0] >= TODAY - dt.timedelta(days=400)]
-    quote = get("https://cdn.cboe.com/api/global/delayed_quotes/quotes/_VIX.json").json()["data"]
-    qday = dt.date.fromisoformat(quote["last_trade_time"][:10])
-    if quote.get("current_price") and (not hist or qday > hist[-1][0]):
-        hist.append((qday, float(quote["current_price"])))
-    return hist, quote["last_trade_time"]
+    hist = sorted((dt.datetime.strptime(row["DATE"], "%m/%d/%Y").date(), float(row["CLOSE"])) for row in csv.DictReader(io.StringIO(text)))
+    return [p for p in hist if p[0] >= TODAY - dt.timedelta(days=400)]
+
+
+def fetch_vix():
+    """Clôtures officielles du CBOE, complétées par Yahoo pour les séances que le CBOE n'a pas encore publiées
+    (il les publie le lendemain, et son cours en direct refuse les robots). Une seule des deux sources suffit."""
+    found, errors = {}, []
+    for name, fn in (("CBOE", fetch_vix_cboe), ("Yahoo Finance", lambda: yahoo_daily("^VIX", "1y"))):
+        try:
+            found[name] = fn()
+        except Exception as e:
+            errors.append(f"{name} : {str(e)[:90]}")
+            print("[vix]", errors[-1])
+    if not found:
+        raise ValueError(" | ".join(errors))
+    hist = found.get("CBOE") or found["Yahoo Finance"]
+    recent = [p for p in found.get("Yahoo Finance", []) if p[0] > hist[-1][0]]
+    source = "CBOE" if "CBOE" in found else "Yahoo Finance (^VIX)"
+    if "CBOE" in found and recent:
+        source = "CBOE (clôtures officielles) et Yahoo Finance (dernière séance)"
+    return hist + recent, source
 
 
 # ================================================================ calculs
@@ -520,19 +538,14 @@ def main():
             t10 = {"asof": s10[-1][0].isoformat(), "last": round(s10[-1][1], 3), "source": "CBOE ^TNX (Yahoo)",
                    "chg_30d_bp": round(c * 100, 1) if c is not None else None,
                    "history": [[d.isoformat(), round(v, 3)] for d, v in s10]}
+            out["errors"].pop("us10y", None)  # la valeur est là : la page indique sa source, pas une panne
 
     # ---- VIX
     vix = None
     r = attempt("vix", fetch_vix)
     if r:
-        hist, quote_time = r
-        vix = simple_stats(hist)
-        vix["quote_time"] = quote_time
-        vix["source"] = "CBOE"
-    else:
-        hist = attempt("vix_yahoo", lambda: yahoo_daily("^VIX", "1y"))
-        if hist:
-            vix = simple_stats(hist); vix["source"] = "Yahoo Finance (^VIX)"
+        vix = simple_stats(r[0])
+        vix["source"] = r[1]
 
     # ---- Brent et indices
     oil = None
