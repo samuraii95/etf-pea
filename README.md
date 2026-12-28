@@ -58,6 +58,8 @@ Deux robots GitHub Actions :
 
 Les données ne sont plus enregistrées dans `main` : le robot les publie sur la branche **`data`** (un seul commit, remplacé à chaque passage), que le site lit directement. La branche `main` ne contient que le code, donc plus besoin de `git pull` avant d'envoyer une modification. Si la branche `data` est injoignable, le site utilise la copie livrée avec la page.
 
+La page lit les cours et les fiches dans un seul fichier, `data/site.json`, que le robot assemble à chaque passage. GitHub garde en effet chaque fichier en cache jusqu'à 5 minutes, indépendamment des autres : avec un fichier par ETF, la page pouvait mélanger les données de deux passages.
+
 Pour arrêter les mises à jour : onglet **Actions → Mise à jour des données → ⋯ → Disable workflow**, puis annule l'exécution en cours.
 
 ## Market Thermometer

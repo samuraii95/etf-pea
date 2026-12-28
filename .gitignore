@@ -9,6 +9,7 @@ data/intraday.json
 data/composition.json
 data/entretien.txt
 data/meta.json
+data/site.json
 data/market.json
 data/market_history.json
 data/news.json

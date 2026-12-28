@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 import requests
 
 from company_names import company, nice_name
-from update_data import DATA, HEADERS, read_json, retry, write_json
+from update_data import DATA, HEADERS, read_json, retry, write_bundle, write_json
 
 FORMAT = 1
 OUT = DATA / "composition.json"
@@ -451,6 +451,7 @@ def main():
 
     write_json(OUT, {"v": FORMAT, "updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                      "errors": errors, "etfs": sheets})
+    write_bundle()
     for id_, s in sheets.items():
         print(f"{id_:6s} au {s['asOf']} · {s['count']} actions · {len(s['countries'])} pays · top 10 {s['top10']} %"
               + (f" · ancienne version ({errors[id_]})" if id_ in errors else ""))

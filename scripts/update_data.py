@@ -4,6 +4,7 @@ Met à jour les cours des ETF listés dans data/etfs.json.
 - data/history/<ID>.json : cours de clôture quotidiens depuis la création
 - data/intraday.json     : points 5 min (vue 1J) et 30 min (vue 1S)
 - data/meta.json         : heure de mise à jour et état de chaque source
+- data/site.json         : tout ce que la page affiche, en un seul fichier (voir write_bundle)
 
 Chaque cours quotidien est demandé à deux sources, Boursorama et Yahoo Finance, car chacune
 se trompe de temps en temps : dates décalées d'un jour, séances oubliées, cours aberrants.
@@ -300,6 +301,20 @@ def update_etf(etf, before):
     return ok, status, intraday
 
 
+def write_bundle():
+    """Rassemble ce que la page affiche. GitHub garde chaque fichier en cache jusqu'à 5 minutes, indépendamment des
+    autres : avec plusieurs fichiers, la page pouvait mélanger les données de deux passages du robot."""
+    etfs = read_json(DATA / "etfs.json", [])
+    history = {e["id"]: read_json(HIST / f"{e['id']}.json", None) for e in etfs}
+    write_json(DATA / "site.json", {
+        "etfs": etfs,
+        "meta": read_json(DATA / "meta.json", {}),
+        "intraday": read_json(DATA / "intraday.json", {}),
+        "composition": read_json(DATA / "composition.json", None),
+        "history": {k: h for k, h in history.items() if h},
+    })
+
+
 def main():
     etfs = read_json(DATA / "etfs.json", [])
     old_intraday = read_json(DATA / "intraday.json", {})
@@ -325,6 +340,7 @@ def main():
 
     write_json(DATA / "intraday.json", intraday)
     write_json(DATA / "meta.json", meta)
+    write_bundle()
     print(f"{ok_count}/{len(etfs)} ETF mis à jour")
     if ok_count == 0:
         sys.exit(1)  # tout a échoué : le workflow GitHub passe en rouge et envoie un mail
