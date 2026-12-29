@@ -917,10 +917,13 @@ function renderStatus() {
   if (m?.updated) {
     // le robot passe toutes les 15 min en semaine et toutes les heures le week-end : au-delà, quelque chose coince
     const late = awakeSince(Date.parse(m.updated)) > 100 * 60000;
-    const label = late ? "Données en retard" : robotAsleep() ? "Pause de nuit, reprise à 8 h" : "Données à jour";
+    const asleep = !late && robotAsleep();
     const el = $("#updated");
-    el.className = `fresh small ${late ? "late" : "ok"}`;
-    el.innerHTML = `<i aria-hidden="true"></i><span class="lbl">${label} · </span>${ago(m.updated)}`;
+    el.className = `fresh small ${late ? "late" : asleep ? "" : "ok"}`;
+    // sur téléphone, seule la partie hors de « lbl » s'affiche
+    el.innerHTML = `<i aria-hidden="true"></i>${asleep
+      ? `Pause jusqu'à 8${NBSP}h<span class="lbl"> · mis à jour ${ago(m.updated)}</span>`
+      : `<span class="lbl">${late ? "Données en retard" : "Données à jour"} · </span>${ago(m.updated)}`}`;
     el.title = `Dernière mise à jour : ${dfFull.format(new Date(m.updated))} (heure de Paris)`;
   }
   const errors = Object.entries(m?.etfs || {}).filter(([, v]) => v.error).map(([k]) => k);

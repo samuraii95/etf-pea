@@ -7,7 +7,7 @@ Site perso qui trace les cours de mes ETF depuis leur création, avec :
 - **Comparer & Top 10** : toutes les courbes sur le même graphique (base 0 % au début de la fenêtre), Top 10 sur 1 mois, 1 an, 3 ans et Max, tableau complet triable.
 - **Market Thermometer** : score de 0 à 100 sur le contexte des marchés américains (un pour le Nasdaq 100, un pour le S&P 500), calculé à partir de 4 indicateurs (Fed et taux, VIX, Brent, tendance), avec la méthode affichée sur la page, l'évolution du score séance après séance, et un flux d'actualités filtrable.
 
-Les données sont mises à jour automatiquement par GitHub : de 8 h à 23 h (heure de Paris), toutes les 15 minutes en semaine et toutes les heures le week-end. La nuit, la Bourse est fermée et le robot dort. Rien ne tourne sur ton PC. La pastille en haut du site indique l'âge des données et passe en « Données en retard » si le robot s'est arrêté.
+Les données sont mises à jour automatiquement par GitHub : de 8 h à 23 h (heure de Paris), toutes les 15 minutes en semaine et toutes les heures le week-end. La nuit, la Bourse est fermée et le robot dort. Rien ne tourne sur ton PC. La pastille en haut du site indique l'âge des données. Elle affiche « Pause jusqu'à 8 h » la nuit et « Données en retard » si le robot s'est arrêté.
 
 ## Les ETF suivis
 

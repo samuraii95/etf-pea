@@ -39,7 +39,9 @@ jobs:
   nuit:
     if: inputs.depart == 'minuterie'
     runs-on: ubuntu-latest
-    environment: nuit
+    environment:
+      name: nuit
+      deployment: false
     steps:
       - run: echo "Fin de la nuit"
 
