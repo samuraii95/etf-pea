@@ -137,9 +137,10 @@ Puis ouvre <http://localhost:8765>. En local, le site lit d'abord les fichiers d
 Chaque clôture est demandée à **Boursorama** et à **Yahoo Finance**, parce que chacune se trompe de temps en temps. Exemple constaté : juste après minuit, Boursorama renvoie toutes ses dates décalées d'un jour, et le cours du lundi se retrouve au dimanche. Le robot les remet en place, et rejette la réponse s'il reste un cours daté d'un jour de fermeture.
 
 - si deux avis concordent (à 0,2 % près), c'est ce cours qui est retenu
+- un cours déjà enregistré n'est remplacé que par une réponse qui colle mieux à l'autre source (Boursorama renvoie parfois d'anciennes clôtures non corrigées)
 - les cours datés d'un week-end ou d'un jour férié sont refusés
 - un cours isolé très éloigné des jours voisins est refusé
-- les dernières semaines sont recontrôlées à chaque passage, tout l'historique une fois par jour
+- les dernières semaines sont recontrôlées à chaque passage, tout l'historique deux fois par jour
 - si une source se tait, l'autre prend le relais ; si les deux se taisent, les cours déjà enregistrés sont gardés
 
 La composition des fiches vient des sites des émetteurs (Amundi, iShares/BlackRock, BNP Paribas AM, Xtrackers), relus une fois par jour par `scripts/update_composition.py`. Pour un fonds à swap, les pourcentages décrivent l'indice suivi, et le panier d'actions réellement détenu est donné à part. Si une source ne répond pas, la dernière composition connue reste affichée avec sa date (`data/composition_base.json` est la copie de départ).

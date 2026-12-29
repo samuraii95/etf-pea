@@ -9,7 +9,7 @@ Met à jour les cours des ETF listés dans data/etfs.json.
 Chaque cours quotidien est demandé à deux sources, Boursorama et Yahoo Finance, car chacune
 se trompe de temps en temps : dates décalées d'un jour, séances oubliées, cours aberrants.
 Deux avis concordants l'emportent sur un avis isolé (voir vote()).
-À chaque passage on ne recontrôle que les dernières semaines, et tout l'historique une fois par jour.
+À chaque passage on ne recontrôle que les dernières semaines, et tout l'historique deux fois par jour.
 """
 
 import datetime as dt
@@ -157,10 +157,13 @@ def source_order(etf):
 
 def vote(stored, primary, control, level):
     """Cours retenu pour une séance passée. level = niveau médian des jours voisins."""
-    opinions = [v for v in (primary, control, stored) if v]
-    for i, v in enumerate(opinions):
-        if any(abs(v / w - 1) <= AGREE for w in opinions[i + 1:]):
-            return v
+    # Boursorama répond depuis plusieurs serveurs, et certains ignorent les clôtures corrigées après coup : un cours
+    # enregistré n'est remplacé que par une réponse qui colle mieux à l'autre source
+    known = [v for v in (stored, primary) if v]
+    if control:
+        known.sort(key=lambda v: abs(v / control - 1))
+    if known and any(abs(known[0] / w - 1) <= AGREE for w in (*known[1:], control) if w):
+        return known[0]
     # pas de majorité : on garde le cours déjà enregistré, sinon la source principale...
     opinions = [v for v in (stored, primary, control) if v]
     if max(opinions) / min(opinions) - 1 > DISAGREE:  # ... sauf si l'écart est grand
@@ -174,10 +177,9 @@ def scale(stored, new):
     return statistics.median(ratios) if len(ratios) >= 10 else 1
 
 
-def merge(stored, found, today, live):
-    """Fusionne l'historique enregistré et les séries des sources (la principale en premier)."""
-    primary = found[0]
-    control = found[1] if len(found) > 1 else {}
+def merge(stored, primary, control, today, live):
+    """Fusionne l'historique enregistré et les séries des deux sources (vides quand elles n'ont pas répondu)."""
+    found = [f for f in (primary, control) if f]
     covered = min(max(min(f) for f in found), today)  # à partir d'ici, toutes les sources se prononcent
     known = set(stored) | set(primary) | set(control) | ({today} if live else set())
     days = sorted(d for d in known if market_open(d) and d <= today)
@@ -205,7 +207,8 @@ def update_history(etf, status, before, live):
     if now.hour < 9:  # avant l'ouverture, un cours daté du jour n'est que la clôture de la veille
         today = (now.date() - dt.timedelta(days=1)).isoformat()
     rebuild = old.get("v") != FORMAT
-    full = rebuild or before.get("fullCheck") != today
+    check = f"{now:%Y-%m-%d} {'soir' if now.hour >= 18 else 'journée'}"
+    full = rebuild or before.get("fullCheck") != check
 
     found, errors = {}, []
     for src in source_order(etf):
@@ -235,7 +238,9 @@ def update_history(etf, status, before, live):
         status["error"] = " | ".join(errors)
         return False
 
-    series = merge(stored, list(found.values()), today, live)
+    primary = found.get(etf["primary"], {})
+    control = next((f for src, f in found.items() if src != etf["primary"]), {})
+    series = merge(stored, primary, control, today, live)
     start = etf.get("firstQuote", etf["inception"])
     series = {d: v for d, v in series.items() if d >= start}
     dates = sorted(series)
@@ -249,7 +254,7 @@ def update_history(etf, status, before, live):
     status["source"] = next(iter(found))
     status["first"], status["last"], status["points"] = dates[0], dates[-1], len(dates)
     if both and full:  # clôtures connues des deux sources, combien sont identiques, et l'écart habituel des autres
-        status["fullCheck"] = today
+        status["fullCheck"] = check
         a, b = found.values()
         gaps = [abs(a[d] / b[d] - 1) for d in dates if d in a and d in b]
         others = [g for g in gaps if g > AGREE]
