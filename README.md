@@ -7,7 +7,7 @@ Site perso qui trace les cours de mes ETF depuis leur création, avec :
 - **Comparer & Top 10** : toutes les courbes sur le même graphique (base 0 % au début de la fenêtre), Top 10 sur 1 mois, 1 an, 3 ans et Max, tableau complet triable.
 - **Market Thermometer** : score de 0 à 100 sur le contexte des marchés américains (un pour le Nasdaq 100, un pour le S&P 500), calculé à partir de 4 indicateurs (Fed et taux, VIX, Brent, tendance), avec la méthode affichée sur la page, l'évolution du score séance après séance, et un flux d'actualités filtrable.
 
-Les données sont mises à jour automatiquement par GitHub : toutes les 15 minutes de 8 h 55 à 22 h 20 (heure de Paris) en semaine, toutes les heures le reste du temps. Rien ne tourne sur ton PC. La pastille en haut du site indique l'âge des données et passe en « Données en retard » si le robot s'est arrêté.
+Les données sont mises à jour automatiquement par GitHub : de 8 h à 23 h (heure de Paris), toutes les 15 minutes en semaine et toutes les heures le week-end. La nuit, la Bourse est fermée et le robot dort. Rien ne tourne sur ton PC. La pastille en haut du site indique l'âge des données et passe en « Données en retard » si le robot s'est arrêté.
 
 ## Les ETF suivis
 
@@ -53,12 +53,23 @@ Les données sont mises à jour automatiquement par GitHub : toutes les 15 minut
 
 Deux robots GitHub Actions :
 
-- **Mise à jour des données** (`.github/workflows/update.yml` + `scripts/boucle.sh`). Les déclenchements planifiés de GitHub sont très irréguliers (1 à 3 passages par jour constatés au lieu de 30). Le robot tourne donc en boucle : une fois lancé, il met à jour les données toutes les 15 minutes en séance et se relance lui-même avant la limite de 6 heures d'une tâche. Le cron ne sert plus que de filet de sécurité pour relancer la boucle si elle s'arrête.
+- **Mise à jour des données** (`.github/workflows/update.yml` + `scripts/boucle.sh`). Les déclenchements planifiés de GitHub sont très irréguliers (1 à 3 passages par jour constatés au lieu de 30). Le robot tourne donc en boucle : une fois lancé, il met à jour les données toutes les 15 minutes en semaine et se relance lui-même avant la limite de 6 heures d'une tâche. Le cron ne sert plus que de filet de sécurité pour relancer la boucle si elle s'arrête.
 - **Mise en ligne du site** (`.github/workflows/deploy.yml`) : à chaque modification du code, et une fois par jour pour la copie de secours des données. Elle ajoute un numéro de version aux fichiers pour que le navigateur ne mélange pas deux versions du site.
 
 Les données ne sont plus enregistrées dans `main` : le robot les publie sur la branche **`data`** (un seul commit, remplacé à chaque passage), que le site lit directement. La branche `main` ne contient que le code, donc plus besoin de `git pull` avant d'envoyer une modification. Si la branche `data` est injoignable, le site utilise la copie livrée avec la page.
 
 La page lit les cours et les fiches dans un seul fichier, `data/site.json`, que le robot assemble à chaque passage. GitHub garde en effet chaque fichier en cache jusqu'à 5 minutes, indépendamment des autres : avec un fichier par ETF, la page pouvait mélanger les données de deux passages.
+
+### La pause de nuit
+
+De 23 h à 8 h, le robot ne fait aucun passage, sauf un seul juste après un envoi de code. Sans réglage particulier, il dort sur la machine que GitHub lui prête, ce qui la bloque pour rien. Pour la libérer, il faut une minuterie, à créer une seule fois dans le dépôt :
+
+1. **Settings → Environments → New environment**, nom : `nuit`.
+2. Coche **Wait timer**, écris `510` (minutes, soit 8 h 30), puis **Save protection rules**.
+
+Le robot voit la minuterie tout seul : à 23 h il programme l'exécution du lendemain, GitHub la garde en attente sans réserver de machine, et elle démarre un peu avant 8 h.
+
+### Arrêter les mises à jour
 
 Pour arrêter les mises à jour : onglet **Actions → Mise à jour des données → ⋯ → Disable workflow**, puis annule l'exécution en cours.
 

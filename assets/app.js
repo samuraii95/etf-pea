@@ -1,6 +1,6 @@
 import * as S from "./stats.js";
 import { $, nf, NBSP, euro, pct, cls, arrow, esc, dfDay, dfDayShort, dfMonth, dfYear, dfTime, dfDayTime, dfFull,
-  dfWeekday, fmtDay, parisDay, css, alpha, getJSON, resetDataSource, ago, tile, tooltipBase } from "./ui.js";
+  dfWeekday, fmtDay, parisDay, css, alpha, getJSON, resetDataSource, robotAsleep, awakeSince, ago, tile, tooltipBase } from "./ui.js";
 import { renderFiche, bindFiche, summary } from "./fiche.js";
 import { renderThermo, refreshThermo } from "./thermo.js";
 
@@ -915,11 +915,12 @@ async function refresh() {
 function renderStatus() {
   const m = state.meta;
   if (m?.updated) {
-    // le robot passe toutes les 15 min en séance et toutes les heures sinon : au-delà, quelque chose coince
-    const late = Date.now() - Date.parse(m.updated) > 100 * 60000;
+    // le robot passe toutes les 15 min en semaine et toutes les heures le week-end : au-delà, quelque chose coince
+    const late = awakeSince(Date.parse(m.updated)) > 100 * 60000;
+    const label = late ? "Données en retard" : robotAsleep() ? "Pause de nuit, reprise à 8 h" : "Données à jour";
     const el = $("#updated");
     el.className = `fresh small ${late ? "late" : "ok"}`;
-    el.innerHTML = `<i aria-hidden="true"></i><span class="lbl">${late ? "Données en retard · " : "Données à jour · "}</span>${ago(m.updated)}`;
+    el.innerHTML = `<i aria-hidden="true"></i><span class="lbl">${label} · </span>${ago(m.updated)}`;
     el.title = `Dernière mise à jour : ${dfFull.format(new Date(m.updated))} (heure de Paris)`;
   }
   const errors = Object.entries(m?.etfs || {}).filter(([, v]) => v.error).map(([k]) => k);

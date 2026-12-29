@@ -63,6 +63,21 @@ export async function getJSON(url) {
 
 export function resetDataSource() { basePromise = null; }
 
+// Le robot dort de 23 h à 8 h (heure de Paris), quand la Bourse est fermée
+const dfHour = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", hourCycle: "h23" });
+export function robotAsleep(t = Date.now()) {
+  const h = parseInt(dfHour.format(t), 10);
+  return h >= 23 || h < 8;
+}
+
+// Temps écoulé depuis t sans compter le sommeil du robot (par pas de 10 min, sur 3 jours au plus)
+export function awakeSince(t) {
+  const step = 600_000, now = Date.now();
+  let ms = 0;
+  for (let x = Math.max(t, now - 3 * 86_400_000); x < now; x += step) if (!robotAsleep(x)) ms += step;
+  return ms;
+}
+
 // "il y a 12 min", "il y a 3 h", "il y a 2 j"
 export function ago(date) {
   const min = Math.max(0, Math.round((Date.now() - new Date(date).getTime()) / 60000));
